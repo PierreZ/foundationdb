@@ -187,7 +187,7 @@ struct WorkloadProcess {
 	// This actor will keep a reference to a future alive, switch to another process and then return. If the future
 	// count of `f` is 1, this will cause the future to be destroyed in the process `process`
 	template <class T>
-	static Future<Void> cancelChild(ISimulator::ProcessInfo* process, Future<T> f) {
+	static Future<Void> cancelChild(ISimulator::ProcessInfo* process, Future<T> f, Uncancellable = {}) {
 		co_await g_simulator->onProcess(process, TaskPriority::DefaultYield);
 	}
 

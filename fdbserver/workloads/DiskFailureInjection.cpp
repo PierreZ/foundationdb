@@ -112,7 +112,8 @@ struct DiskFailureInjectionWorkload : FailureInjectionWorkload {
 	Future<Void> injectDiskDelays(WorkerInterface worker,
 	                              double stallInterval,
 	                              double stallPeriod,
-	                              double throttlePeriod) {
+	                              double throttlePeriod,
+	                              Uncancellable = {}) {
 		Future<Void> res;
 		SetFailureInjection::DiskFailureCommand diskFailure;
 		diskFailure.stallInterval = stallInterval;
@@ -126,7 +127,7 @@ struct DiskFailureInjectionWorkload : FailureInjectionWorkload {
 	}
 
 	// Sets the disk corruption request
-	Future<Void> injectBitFlips(WorkerInterface worker, double percentage) {
+	Future<Void> injectBitFlips(WorkerInterface worker, double percentage, Uncancellable = {}) {
 		Future<Void> res;
 		SetFailureInjection::FlipBitsCommand flipBits;
 		flipBits.percentBitFlips = percentage;

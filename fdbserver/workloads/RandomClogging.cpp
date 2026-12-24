@@ -83,7 +83,8 @@ struct RandomCloggingWorkload : FailureInjectionWorkload {
 		}
 	}
 
-	Future<Void> doClog(ISimulator::ProcessInfo* machine, double t, double delay = 0.0) {
+	// Callers drop the returned future, so this must not be cancelled when it is discarded.
+	Future<Void> doClog(ISimulator::ProcessInfo* machine, double t, double delay = 0.0, Uncancellable = {}) {
 		co_await ::delay(delay);
 		g_simulator->clogInterface(machine->address.ip, t);
 	}
