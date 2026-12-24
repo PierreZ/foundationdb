@@ -306,6 +306,7 @@ Future<Void> resolveBatch(Reference<Resolver> self, ResolveTransactionBatchReque
 	 .detail("LastVersion", proxyInfo.lastVersion).detail("RequestVersion", req.version).detail("NeededVersion",
 		     self->neededVersion.get()) .detail("RecentStateVer", self->recentStateTransactionsInfo.firstVersion());*/
 
+		CODE_PROBE(true, "Resolver holds a batch back because of state transaction memory");
 		co_await (self->totalStateBytes.onChange() || self->neededVersion.onChange());
 	}
 
