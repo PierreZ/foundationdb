@@ -441,7 +441,7 @@ class TestRunner(object):
         if self.args.cluster_file is not None:
             params += [self.args.cluster_file]
 
-        util.get_logger().info("\nRunning tester '%s'..." % " ".join(params))
+        util.get_logger().info("\nRunning tester '%s'..." % shlex.join(params))
         sys.stdout.flush()
         proc = subprocess.Popen(params)
         timed_out = Event()

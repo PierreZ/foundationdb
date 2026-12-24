@@ -124,9 +124,20 @@ def load_tester_config(path):
                 "Tester '%s' in %s has unknown types %r" % (name, path, unknown_types)
             )
 
+        for key in ("max_int_bits", "min_api_version", "max_api_version"):
+            value = spec.get(key)
+            if value is not None and (
+                not isinstance(value, int) or isinstance(value, bool)
+            ):
+                raise Exception(
+                    "Tester '%s' in %s: '%s' must be an integer" % (name, path, key)
+                )
         spec["max_api_version"] = min(
             spec.get("max_api_version", MAX_API_VERSION), MAX_API_VERSION
         )
+
+        if name in testers:
+            print("Tester '%s' from %s replaces the built-in tester" % (name, path))
         try:
             testers[name] = Tester(name, cmd, types=list(types), **spec)
         except TypeError as e:
