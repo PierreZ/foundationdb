@@ -3005,6 +3005,13 @@ Future<Void> tLogCommit(TLogData* self,
 	// This is the point at which the transaction is durable (unless it timed out, or the tlog stopped).
 	const double durableTime = g_network->timer();
 
+	// The version is durable here and peekable, but the commit proxy still waits for this log. If the log is stopped
+	// in the meantime the proxy gets tlog_stopped for a version that this log has.
+	if (!stopped.isReady() && buggify(0.005) && !g_simulator->speedUpSimulation) {
+		CODE_PROBE(true, "TLog stalled between making a commit durable and acknowledging it");
+		co_await delay(deterministicRandom()->random01() * (deterministicRandom()->random01() < 0.1 ? 5.0 : 0.5));
+	}
+
 	if (stopped.isReady()) {
 		ASSERT(logData->stopped());
 		req.reply.sendError(tlog_stopped());

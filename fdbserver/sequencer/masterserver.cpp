@@ -22,6 +22,7 @@
 #include <iterator>
 
 #include "fdbrpc/sim_validation.h"
+#include "fdbrpc/simulator.h"
 #include "fdbserver/core/CoordinatedState.h"
 #include "fdbserver/core/CoordinationInterface.h" // copy constructors for ServerCoordinators class
 #include "fdbserver/core/Knobs.h"
@@ -82,6 +83,16 @@ Future<Void> getVersion(Reference<MasterData> self, GetCommitVersionRequest req)
 		// Request from invalid proxy (e.g. from duplicate recruitment request)
 		req.reply.send(Never());
 		co_return;
+	}
+
+	// One commit proxy waits for its commit version while the others keep committing. Its batches queue up before
+	// resolution, and once it resumes the resolvers have to send it the state transactions it missed.
+	if (buggify(0.01) && !g_simulator->speedUpSimulation) {
+		CODE_PROBE(true, "Sequencer stalled a commit version request");
+		co_await delay(deterministicRandom()->random01() *
+		               (deterministicRandom()->random01() < 0.1
+		                    ? 1.5 * SERVER_KNOBS->MAX_READ_TRANSACTION_LIFE_VERSIONS / SERVER_KNOBS->VERSIONS_PER_SECOND
+		                    : 0.5));
 	}
 
 	CODE_PROBE(proxyItr->second.latestRequestNum.get() < req.requestNum - 1,

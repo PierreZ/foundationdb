@@ -38,6 +38,7 @@
 #include "fdbclient/Tracing.h"
 #include "fdbclient/TransactionLineage.h"
 #include "fdbrpc/sim_validation.h"
+#include "fdbrpc/simulator.h"
 #include "fdbserver/core/AccumulativeChecksumUtil.h"
 #include "fdbserver/logsystem/ApplyMetadataMutation.h"
 #include "fdbserver/core/ConflictBatch.h"
@@ -813,6 +814,15 @@ double computeReleaseDelay(CommitBatchContext* self, double latencyBucket) {
 	                self->batchOperations * self->pProxyCommitData->commitComputePerOperation[latencyBucket]);
 }
 
+// How long a buggified commit batch stalls at a stage boundary. Most stalls are short and only reorder batches. A few
+// outlast the MVCC window, so that the batches queued behind this one, which already hold their commit versions, fall
+// out of it.
+double buggifiedStageDelay() {
+	const double mvccWindow =
+	    (double)SERVER_KNOBS->MAX_READ_TRANSACTION_LIFE_VERSIONS / SERVER_KNOBS->VERSIONS_PER_SECOND;
+	return deterministicRandom()->random01() * (deterministicRandom()->random01() < 0.1 ? 1.5 * mvccWindow : 0.5);
+}
+
 Future<Void> preresolutionProcessing(CommitBatchContext* self) {
 
 	ProxyCommitData* const pProxyCommitData = self->pProxyCommitData;
@@ -1002,6 +1012,13 @@ Future<Void> getResolution(CommitBatchContext* self) {
 	} else {
 		std::vector<ResolveTransactionBatchReply> resolutionResp = co_await getAllAsync(std::move(replies));
 		self->resolution = std::move(resolutionResp);
+	}
+
+	// The resolvers have decided this batch, but the proxy has not acted on it yet. Later batches of this proxy keep
+	// taking commit versions and resolving, then queue in postResolution behind this one.
+	if (buggify(0.01) && !g_simulator->speedUpSimulation) {
+		CODE_PROBE(true, "Commit batch stalled between resolution and post-resolution");
+		co_await delay(buggifiedStageDelay());
 	}
 
 	double resolutionDuration = g_network->timer_monotonic() - resolutionStart;
@@ -1927,6 +1944,14 @@ Future<Void> reply(CommitBatchContext* self) {
 
 	Optional<BatchDebugIDs> debugIDs = self->debugIDs;
 	Optional<UID> debugID = self->getDebugID();
+
+	// This batch is durable on the transaction logs, but neither the sequencer nor the clients know it yet. Later
+	// batches can report their version first, the committed version of this proxy lags behind the versions it hands
+	// to the logs, and a proxy that dies now leaves its clients with a commit_unknown_result for a durable commit.
+	if (buggify(0.01) && !g_simulator->speedUpSimulation) {
+		CODE_PROBE(true, "Commit batch stalled between logging and reply");
+		co_await delay(buggifiedStageDelay());
+	}
 
 	if (!SERVER_KNOBS->ENABLE_VERSION_VECTOR_TLOG_UNICAST) {
 		// Version vector/unicast is disabled: Logging completed, so the current version (and all versions prior to

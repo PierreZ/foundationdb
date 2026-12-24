@@ -26,6 +26,7 @@
 #include "fdbclient/StorageServerInterface.h"
 #include "fdbclient/SystemData.h"
 #include "fdbrpc/Stats.h"
+#include "fdbrpc/simulator.h"
 #include "fdbserver/logsystem/ApplyMetadataMutation.h"
 #include "fdbserver/core/ConflictBatch.h"
 #include "fdbserver/kvstore/IKeyValueStore.h"
@@ -269,6 +270,12 @@ Future<Void> resolveBatch(Reference<Resolver> self, ResolveTransactionBatchReque
 	ProxyRequestsInfo& proxyInfo = self->proxyInfoMap[proxyAddress];
 
 	++self->resolveBatchIn;
+
+	// Batches resolve in version order, so holding one back stalls every later batch of every commit proxy.
+	if (buggify(0.01) && !g_simulator->speedUpSimulation) {
+		CODE_PROBE(true, "Resolver stalled before resolving a batch");
+		co_await delay(deterministicRandom()->random01() * (deterministicRandom()->random01() < 0.1 ? 5.0 : 0.5));
+	}
 
 	if (req.debugID.present()) {
 		debugID = nondeterministicRandom()->randomUniqueID();
