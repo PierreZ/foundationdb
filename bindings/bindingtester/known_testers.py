@@ -18,6 +18,7 @@
 # limitations under the License.
 #
 
+import json
 import os
 
 from bindingtester import FDB_API_VERSION
@@ -69,6 +70,67 @@ class Tester:
             return testers[test_name_or_args]
         else:
             return Tester(test_name_or_args.split(" ")[0], test_name_or_args)
+
+
+def load_tester_config(path):
+    """Registers the testers described in a JSON file.
+
+    This lets a binding that lives outside of this repository run the binding
+    tester without editing this file. The file holds one object per tester,
+    keyed by the tester name. Only "cmd" is required, and the other keys are
+    the keyword arguments of Tester:
+
+        {
+          "rust": {
+            "cmd": "/path/to/bindingtester",
+            "max_int_bits": 2040,
+            "min_api_version": 510,
+            "max_api_version": 740,
+            "types": "all",
+            "directory_snapshot_ops_enabled": false
+          }
+        }
+
+    "types" is either a list of type names, "common" or "all". A
+    "max_api_version" above the version of this binding tester is clamped.
+    """
+    with open(path) as f:
+        config = json.load(f)
+
+    if not isinstance(config, dict):
+        raise Exception("%s must hold a JSON object keyed by tester name" % path)
+
+    for name, spec in config.items():
+        if not isinstance(spec, dict):
+            raise Exception("Tester '%s' in %s must be a JSON object" % (name, path))
+        spec = dict(spec)
+        if "cmd" not in spec:
+            raise Exception("Tester '%s' in %s has no 'cmd'" % (name, path))
+        cmd = spec.pop("cmd")
+
+        types = spec.pop("types", "common")
+        if types == "all":
+            types = ALL_TYPES
+        elif types == "common":
+            types = COMMON_TYPES
+        elif not isinstance(types, list):
+            raise Exception(
+                "Tester '%s' in %s: 'types' must be a list, 'common' or 'all'"
+                % (name, path)
+            )
+        unknown_types = [t for t in types if t not in ALL_TYPES]
+        if unknown_types:
+            raise Exception(
+                "Tester '%s' in %s has unknown types %r" % (name, path, unknown_types)
+            )
+
+        spec["max_api_version"] = min(
+            spec.get("max_api_version", MAX_API_VERSION), MAX_API_VERSION
+        )
+        try:
+            testers[name] = Tester(name, cmd, types=list(types), **spec)
+        except TypeError as e:
+            raise Exception("Tester '%s' in %s is invalid: %s" % (name, path, e))
 
 
 def _absolute_path(path):
