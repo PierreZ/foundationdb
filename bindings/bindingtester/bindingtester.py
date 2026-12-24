@@ -25,6 +25,7 @@ import random
 import argparse
 import os
 import copy
+import shlex
 import traceback
 from threading import Timer, Event
 
@@ -40,7 +41,7 @@ from bindingtester import Result
 from bindingtester import util
 from bindingtester.tests import Test, InstructionSet
 
-from bindingtester.known_testers import Tester
+from bindingtester.known_testers import Tester, load_tester_config
 
 import fdb
 import fdb.tuple
@@ -260,6 +261,9 @@ class TestRunner(object):
         self.db = fdb.open(self.args.cluster_file)
         self.test_seed = random.randint(0, 0xFFFFFFFF)
 
+        if self.args.tester_config is not None:
+            load_tester_config(self.args.tester_config)
+
         self.testers = [Tester.get_test(self.args.test1)]
         if self.args.test2 is not None:
             self.testers.append(Tester.get_test(self.args.test2))
@@ -430,7 +434,7 @@ class TestRunner(object):
             thread.insert_operations(self.db, subspace)
 
     def _run_tester(self, test):
-        params = test.cmd.split(" ") + [
+        params = shlex.split(test.cmd) + [
             self.args.instruction_prefix,
             str(self.args.api_version),
         ]
@@ -596,6 +600,13 @@ def parse_args(argv):
         dest="test2",
         help="When specified, a second tester will be run and compared against the first. This flag takes an optional argument "
         "for the second tester to invoke (default = 'python').",
+    )
+    parser.add_argument(
+        "--tester-config",
+        type=str,
+        default=None,
+        help="A JSON file describing additional testers, for bindings that live outside of this repository. See "
+        "load_tester_config in known_testers.py for the format.",
     )
     parser.add_argument(
         "--print-test",
